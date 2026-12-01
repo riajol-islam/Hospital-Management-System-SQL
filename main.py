@@ -3,6 +3,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal, Optional
 
+import bcrypt
 import jwt
 import pymysql
 from dotenv import load_dotenv
@@ -11,7 +12,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
-from passlib.context import CryptContext
 from pydantic import BaseModel, Field, field_validator
 
 load_dotenv()
@@ -33,8 +33,24 @@ SECRET_KEY = os.getenv("JWT_SECRET_KEY", "change-this-to-a-long-random-secret-ke
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_HOURS = 12
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 security = HTTPBearer()
+
+
+def hash_password(plain_password: str) -> str:
+    password_bytes = plain_password.encode("utf-8")[:72]
+    return bcrypt.hashpw(password_bytes, bcrypt.gensalt()).decode("utf-8")
+
+
+def verify_password(plain_password: str, stored_hash: str) -> bool:
+    if not stored_hash:
+        return False
+    try:
+        password_bytes = plain_password.encode("utf-8")[:72]
+        if not stored_hash.startswith(("$2a$", "$2b$", "$2y$")):
+            return plain_password == stored_hash
+        return bcrypt.checkpw(password_bytes, stored_hash.encode("utf-8"))
+    except Exception:
+        return False
 
 
 # Database Connection
@@ -136,11 +152,12 @@ def log_action(cursor, username: str, action: str):
 # ----------------- Startup: Sync / Create Default Admin -----------------
 @app.on_event("startup")
 def seed_default_admin():
-    conn = get_db()
+    conn = None
     try:
+        conn = get_db()
         with conn.cursor() as cursor:
             default_pass = os.getenv("INITIAL_ADMIN_PASSWORD", "Admin@1234")
-            hashed = pwd_context.hash(default_pass)
+            hashed = hash_password(default_pass)
             cursor.execute("SELECT user_id FROM users WHERE username = %s", ("admin",))
             if cursor.fetchone():
                 cursor.execute(
@@ -149,12 +166,15 @@ def seed_default_admin():
                 )
             else:
                 cursor.execute(
-                    "INSERT INTO users (username, full_name, password_hash, role) VALUES (%s, %s, %s, %s)",
+                    "INSERT INTO users (username, full_name, password_hash, role, is_active) VALUES (%s, %s, %s, %s, 1)",
                     ("admin", "System Administrator", hashed, "admin"),
                 )
         conn.commit()
+    except Exception as e:
+        print(f"Startup admin seed warning: {e}")
     finally:
-        conn.close()
+        if conn:
+            conn.close()
 
 
 # ----------------- Auth Endpoints -----------------
@@ -165,11 +185,14 @@ def login(payload: LoginRequest):
         with conn.cursor() as cursor:
             cursor.execute(
                 "SELECT username, full_name, password_hash, role, is_active FROM users WHERE username = %s",
-                (payload.username,),
+                (payload.username.strip(),),
             )
             user = cursor.fetchone()
-            if not user or not user["is_active"] or not pwd_context.verify(payload.password, user["password_hash"]):
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
+            if not user or not user["is_active"] or not verify_password(payload.password, user["password_hash"]):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid username or password",
+                )
 
             token = create_access_token({"sub": user["username"], "role": user["role"]})
             log_action(cursor, user["username"], "Logged in")
@@ -192,7 +215,7 @@ def create_staff_user(payload: UserCreate, current_user: dict = Depends(require_
     conn = get_db()
     try:
         with conn.cursor() as cursor:
-            hashed = pwd_context.hash(payload.password)
+            hashed = hash_password(payload.password)
             cursor.execute(
                 "INSERT INTO users (username, full_name, password_hash, role) VALUES (%s, %s, %s, %s)",
                 (payload.username, payload.full_name, hashed, payload.role),
