@@ -1,68 +1,109 @@
-<!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hospital Management System</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <style>
+    body {
+      background-color: #f4f6f9;
+    }
+    .stat-card {
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      border: none;
+      border-radius: 12px;
+    }
+    .stat-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.08) !important;
+    }
+    .panel-card {
+      border: none;
+      border-radius: 12px;
+    }
+    .table-row-fade {
+      animation: fadeInRow 0.25s ease-in-out;
+    }
+    @keyframes fadeInRow {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
 </head>
-<body class="bg-light">
+<body>
 
   <!-- Login Overlay -->
   <div id="loginOverlay" class="position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-75 d-flex align-items-center justify-content-center" style="z-index: 9999;">
-    <div class="card shadow p-4" style="max-width: 400px; width: 92%;">
-      <h4 class="mb-3 text-center text-primary">Hospital Staff Login</h4>
-      <div id="loginError" class="alert alert-danger d-none py-2"></div>
+    <div class="card shadow-lg border-0 p-4" style="max-width: 400px; width: 92%; border-radius: 14px;">
+      <h4 class="mb-1 text-center text-primary fw-bold">🏥 Hospital Staff Login</h4>
+      <p class="text-muted text-center small mb-3">Sign in to access the management portal</p>
+      <div id="loginError" class="alert alert-danger d-none py-2 small"></div>
       <form id="loginForm">
         <div class="mb-3">
-          <label class="form-label">Username</label>
+          <label class="form-label small fw-semibold">Username</label>
           <input type="text" id="loginUsername" class="form-control" required placeholder="admin" />
         </div>
         <div class="mb-3">
-          <label class="form-label">Password</label>
+          <label class="form-label small fw-semibold">Password</label>
           <input type="password" id="loginPassword" class="form-control" required placeholder="••••••••" />
         </div>
-        <button type="submit" class="btn btn-primary w-100">Login</button>
+        <button type="submit" id="loginSubmitBtn" class="btn btn-primary w-100 fw-semibold">Login</button>
       </form>
     </div>
   </div>
 
+  <!-- Toast Container (Bottom-Right Dynamic Notifications) -->
+  <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1080;">
+    <div id="liveToast" class="toast align-items-center text-bg-success border-0 shadow" role="alert" aria-live="assertive" aria-atomic="true">
+      <div class="d-flex">
+        <div class="toast-body fw-medium" id="toastMessage">Action completed!</div>
+        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+      </div>
+    </div>
+  </div>
+
   <!-- Navbar -->
-  <nav class="navbar navbar-dark bg-primary px-4 mb-4">
-    <span class="navbar-brand mb-0 h1">🏥 Hospital Management System</span>
+  <nav class="navbar navbar-dark bg-primary px-4 mb-4 shadow-sm">
+    <span class="navbar-brand mb-0 h1 fw-bold">🏥 Hospital Management System</span>
     <div class="d-flex align-items-center gap-2">
-      <span id="currentUserBadge" class="badge bg-light text-dark"></span>
+      <button onclick="loadDashboard(true)" class="btn btn-outline-light btn-sm" title="Refresh Data">🔄 Refresh</button>
+      <span id="currentUserBadge" class="badge bg-light text-dark py-2 px-3"></span>
       <a href="/docs" target="_blank" class="btn btn-outline-light btn-sm">API Docs</a>
-      <button onclick="logout()" class="btn btn-warning btn-sm">Logout</button>
+      <button onclick="logout()" class="btn btn-warning btn-sm fw-semibold">Logout</button>
     </div>
   </nav>
 
   <div class="container pb-5">
-    <div id="alertBox" class="alert d-none"></div>
+    <!-- Role Info Banner -->
+    <div id="roleNotice" class="alert alert-info py-2 px-3 small d-none mb-3"></div>
 
     <!-- Stats Row -->
     <div class="row g-3 mb-4">
-      <div class="col-md-3">
-        <div class="card shadow-sm p-3">
-          <div class="text-muted small">Doctors</div>
+      <div class="col-6 col-md-3">
+        <div class="card stat-card shadow-sm p-3">
+          <div class="text-muted small fw-semibold">Doctors</div>
           <div id="statDoctors" class="fs-3 fw-bold text-primary">0</div>
         </div>
       </div>
-      <div class="col-md-3">
-        <div class="card shadow-sm p-3">
-          <div class="text-muted small">Patients</div>
+      <div class="col-6 col-md-3">
+        <div class="card stat-card shadow-sm p-3">
+          <div class="text-muted small fw-semibold">Patients</div>
           <div id="statPatients" class="fs-3 fw-bold text-success">0</div>
         </div>
       </div>
-      <div class="col-md-3">
-        <div class="card shadow-sm p-3">
-          <div class="text-muted small">Appointments</div>
+      <div class="col-6 col-md-3">
+        <div class="card stat-card shadow-sm p-3">
+          <div class="text-muted small fw-semibold">Appointments</div>
           <div id="statAppointments" class="fs-3 fw-bold text-info">0</div>
         </div>
       </div>
-      <div class="col-md-3">
-        <div class="card shadow-sm p-3">
-          <div class="text-muted small">Paid Revenue</div>
+      <div class="col-6 col-md-3">
+        <div class="card stat-card shadow-sm p-3">
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="text-muted small fw-semibold">Paid Revenue</span>
+            <span id="statPendingBadge" class="badge bg-warning-subtle text-warning-emphasis small">Unpaid: ৳0</span>
+          </div>
           <div id="statRevenue" class="fs-3 fw-bold text-dark">৳0</div>
         </div>
       </div>
@@ -71,9 +112,9 @@
     <!-- Forms Row -->
     <div class="row g-4 mb-4">
       <!-- Register Patient -->
-      <div class="col-md-4">
-        <div class="card shadow-sm p-3 h-100">
-          <h5 class="mb-3">➕ Register Patient</h5>
+      <div class="col-md-4" id="cardPatient">
+        <div class="card panel-card shadow-sm p-3 h-100">
+          <h5 class="mb-3 fw-bold">➕ Register Patient</h5>
           <form id="patientForm">
             <input type="text" id="patientName" class="form-control mb-2" placeholder="Patient Name" required />
             <div class="row g-2 mb-2">
@@ -105,15 +146,15 @@
                 </select>
               </div>
             </div>
-            <button type="submit" class="btn btn-success w-100">Add Patient</button>
+            <button type="submit" class="btn btn-success w-100 fw-semibold">Add Patient</button>
           </form>
         </div>
       </div>
 
       <!-- Add Doctor -->
-      <div class="col-md-4">
-        <div class="card shadow-sm p-3 h-100">
-          <h5 class="mb-3">🩺 Add Doctor</h5>
+      <div class="col-md-4" id="cardDoctor">
+        <div class="card panel-card shadow-sm p-3 h-100">
+          <h5 class="mb-3 fw-bold">🩺 Add Doctor</h5>
           <form id="doctorForm">
             <input type="text" id="doctorName" class="form-control mb-2" placeholder="Doctor Name" required />
             <input type="text" id="doctorSpec" class="form-control mb-2" placeholder="Specialization (e.g. Cardiology)" required />
@@ -125,30 +166,55 @@
                 <input type="text" id="doctorPhone" class="form-control" placeholder="Phone" required />
               </div>
             </div>
-            <button type="submit" class="btn btn-primary w-100">Add Doctor</button>
+            <button type="submit" class="btn btn-primary w-100 fw-semibold">Add Doctor</button>
           </form>
         </div>
       </div>
 
       <!-- Book Appointment -->
-      <div class="col-md-4">
-        <div class="card shadow-sm p-3 h-100">
-          <h5 class="mb-3">📅 Book Appointment</h5>
+      <div class="col-md-4" id="cardAppointment">
+        <div class="card panel-card shadow-sm p-3 h-100">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="mb-0 fw-bold">📅 Book Appointment</h5>
+            <span id="doctorFeePreview" class="badge bg-primary-subtle text-primary-emphasis">Fee: ৳0</span>
+          </div>
           <form id="appointmentForm">
             <select id="apptPatient" class="form-select mb-2" required></select>
             <select id="apptDoctor" class="form-select mb-2" required></select>
             <input type="date" id="apptDate" class="form-control mb-3" required />
-            <button type="submit" class="btn btn-dark w-100">Create Appointment & Bill</button>
+            <button type="submit" class="btn btn-dark w-100 fw-semibold">Create Appointment & Bill</button>
           </form>
         </div>
       </div>
     </div>
 
     <!-- Appointments & Billing Table -->
-    <div class="card shadow-sm p-3">
-      <h5 class="mb-3">📋 Appointments & Billing Overview</h5>
+    <div class="card panel-card shadow-sm p-3">
+      <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+        <div>
+          <h5 class="mb-0 fw-bold">📋 Appointments & Billing Overview</h5>
+          <small class="text-muted" id="tableCountInfo">Showing 0 records</small>
+        </div>
+
+        <!-- Live Search & Filter Controls -->
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <input
+            type="text"
+            id="searchInput"
+            class="form-control form-control-sm"
+            style="width: 220px;"
+            placeholder="🔍 Search patient, doctor, ID..."
+          />
+          <div class="btn-group btn-group-sm" role="group" aria-label="Payment filter">
+            <button type="button" class="btn btn-secondary active" data-filter="ALL" onclick="setPaymentFilter('ALL', this)">All</button>
+            <button type="button" class="btn btn-outline-success" data-filter="Paid" onclick="setPaymentFilter('Paid', this)">Paid</button>
+            <button type="button" class="btn btn-outline-warning" data-filter="Unpaid" onclick="setPaymentFilter('Unpaid', this)">Unpaid</button>
+          </div>
+        </div>
+      </div>
+
       <div class="table-responsive">
-        <table class="table table-hover align-middle">
+        <table class="table table-hover align-middle mb-0">
           <thead class="table-light">
             <tr>
               <th>#</th>
@@ -167,17 +233,61 @@
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script>
+    let allOverviewRows = [];
+    let doctorsList = [];
+    let activePaymentFilter = "ALL";
+    let toastInstance = null;
+
     function getToken() {
       return localStorage.getItem("hms_token");
     }
 
-    function showAlert(msg, type = "success") {
-      const box = document.getElementById("alertBox");
-      box.className = `alert alert-${type}`;
-      box.textContent = msg;
-      box.classList.remove("d-none");
-      setTimeout(() => box.classList.add("d-none"), 3500);
+    function getCurrentUser() {
+      const raw = localStorage.getItem("hms_user");
+      return raw ? JSON.parse(raw) : null;
+    }
+
+    function showToast(msg, type = "success") {
+      const toastEl = document.getElementById("liveToast");
+      const toastBody = document.getElementById("toastMessage");
+      toastEl.className = `toast align-items-center text-bg-${type} border-0 shadow`;
+      toastBody.textContent = msg;
+      if (!toastInstance) {
+        toastInstance = new bootstrap.Toast(toastEl, { delay: 3200 });
+      }
+      toastInstance.show();
+    }
+
+    function animateValue(elementId, endValue, prefix = "") {
+      const el = document.getElementById(elementId);
+      const startValue = Number(el.dataset.val || 0);
+      el.dataset.val = endValue;
+      if (startValue === endValue) {
+        el.textContent = `${prefix}${endValue}`;
+        return;
+      }
+      const duration = 350;
+      const startTime = performance.now();
+      function step(now) {
+        const progress = Math.min((now - startTime) / duration, 1);
+        const current = Math.round(startValue + (endValue - startValue) * progress);
+        el.textContent = `${prefix}${current}`;
+        if (progress < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+
+    function setButtonLoading(btn, isLoading, defaultText) {
+      if (!btn) return;
+      if (isLoading) {
+        btn.disabled = true;
+        btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Processing...`;
+      } else {
+        btn.disabled = false;
+        btn.textContent = defaultText;
+      }
     }
 
     async function authFetch(url, options = {}) {
@@ -198,176 +308,55 @@
       return res;
     }
 
+    function applyRolePermissions() {
+      const user = getCurrentUser();
+      if (!user) return;
+      const role = user.role;
+      const notice = document.getElementById("roleNotice");
+
+      const canAddPatient = ["admin", "receptionist"].includes(role);
+      const canAddDoctor = ["admin"].includes(role);
+      const canBookAppt = ["admin", "receptionist"].includes(role);
+
+      document.getElementById("cardPatient").classList.toggle("opacity-50", !canAddPatient);
+      document.querySelectorAll("#patientForm input, #patientForm select, #patientForm button")
+        .forEach(el => el.disabled = !canAddPatient);
+
+      document.getElementById("cardDoctor").classList.toggle("opacity-50", !canAddDoctor);
+      document.querySelectorAll("#doctorForm input, #doctorForm button")
+        .forEach(el => el.disabled = !canAddDoctor);
+
+      document.getElementById("cardAppointment").classList.toggle("opacity-50", !canBookAppt);
+      document.querySelectorAll("#appointmentForm select, #appointmentForm input, #appointmentForm button")
+        .forEach(el => el.disabled = !canBookAppt);
+
+      if (role !== "admin") {
+        notice.textContent = `Logged in as "${role}". Restricted actions for your role are automatically locked.`;
+        notice.classList.remove("d-none");
+      } else {
+        notice.classList.add("d-none");
+      }
+    }
+
     document.getElementById("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const btn = document.getElementById("loginSubmitBtn");
       const username = document.getElementById("loginUsername").value.trim();
       const password = document.getElementById("loginPassword").value;
       const errBox = document.getElementById("loginError");
       errBox.classList.add("d-none");
 
-      const res = await fetch("/api/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        errBox.textContent = data.detail || "Login failed";
-        errBox.classList.remove("d-none");
-        return;
-      }
-      localStorage.setItem("hms_token", data.access_token);
-      localStorage.setItem("hms_user", JSON.stringify(data.user));
-      document.getElementById("loginOverlay").classList.add("d-none");
-      updateUserBadge();
-      loadDashboard();
-    });
-
-    function logout() {
-      localStorage.removeItem("hms_token");
-      localStorage.removeItem("hms_user");
-      location.reload();
-    }
-
-    function updateUserBadge() {
-      const raw = localStorage.getItem("hms_user");
-      if (!raw) return;
-      const u = JSON.parse(raw);
-      document.getElementById("currentUserBadge").textContent = `${u.full_name} (${u.role})`;
-    }
-
-    async function loadDashboard() {
-      if (!getToken()) return;
-      const res = await authFetch("/api/dashboard");
-      if (!res.ok) return;
-      const data = await res.json();
-
-      document.getElementById("statDoctors").textContent = data.stats.doctors;
-      document.getElementById("statPatients").textContent = data.stats.patients;
-      document.getElementById("statAppointments").textContent = data.stats.appointments;
-      document.getElementById("statRevenue").textContent = `৳${data.stats.paid_revenue}`;
-
-      const patientSelect = document.getElementById("apptPatient");
-      patientSelect.innerHTML = data.patients
-        .map((p) => `<option value="${p.patient_id}">${p.patient_name} (${p.age}y)</option>`)
-        .join("");
-
-      const doctorSelect = document.getElementById("apptDoctor");
-      doctorSelect.innerHTML = data.doctors
-        .map((d) => `<option value="${d.doctor_id}">${d.doctor_name} — ${d.specialization}</option>`)
-        .join("");
-
-      const tbody = document.getElementById("overviewBody");
-      tbody.innerHTML = data.overview
-        .map((row) => {
-          const badge =
-            row.payment_status === "Paid"
-              ? `<span class="badge bg-success">Paid</span>`
-              : `<span class="badge bg-warning text-dark">Unpaid</span>`;
-          const actionBtn =
-            row.payment_status !== "Paid" && row.billing_id
-              ? `<button onclick="markPaid(${row.billing_id})" class="btn btn-outline-primary btn-sm">Mark Paid</button>`
-              : `<span class="text-muted small">Completed</span>`;
-          return `
-            <tr>
-              <td>${row.appointment_id}</td>
-              <td>${row.patient_name}</td>
-              <td>${row.doctor_name}</td>
-              <td>${row.specialization}</td>
-              <td>${row.appointment_date}</td>
-              <td>৳${Number(row.total_amount).toFixed(2)}</td>
-              <td>${badge}</td>
-              <td>${actionBtn}</td>
-            </tr>
-          `;
-        })
-        .join("");
-    }
-
-    document.getElementById("patientForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const payload = {
-        patient_name: document.getElementById("patientName").value.trim(),
-        age: Number(document.getElementById("patientAge").value),
-        gender: document.getElementById("patientGender").value,
-        phone: document.getElementById("patientPhone").value.trim(),
-        blood_group: document.getElementById("patientBlood").value,
-      };
-      const res = await authFetch("/api/patients", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        e.target.reset();
-        showAlert("Patient registered successfully!");
-        loadDashboard();
-      } else {
-        showAlert(data.detail || "Failed to add patient", "danger");
-      }
-    });
-
-    document.getElementById("doctorForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const payload = {
-        doctor_name: document.getElementById("doctorName").value.trim(),
-        specialization: document.getElementById("doctorSpec").value.trim(),
-        consultation_fee: Number(document.getElementById("doctorFee").value),
-        phone: document.getElementById("doctorPhone").value.trim(),
-      };
-      const res = await authFetch("/api/doctors", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        e.target.reset();
-        showAlert("Doctor added successfully!");
-        loadDashboard();
-      } else {
-        showAlert(data.detail || "Failed to add doctor", "danger");
-      }
-    });
-
-    document.getElementById("appointmentForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const payload = {
-        patient_id: Number(document.getElementById("apptPatient").value),
-        doctor_id: Number(document.getElementById("apptDoctor").value),
-        appointment_date: document.getElementById("apptDate").value,
-      };
-      const res = await authFetch("/api/appointments", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        e.target.reset();
-        showAlert("Appointment & bill created!");
-        loadDashboard();
-      } else {
-        showAlert(data.detail || "Failed to book appointment", "danger");
-      }
-    });
-
-    async function markPaid(billingId) {
-      const res = await authFetch(`/api/billings/${billingId}/pay`, { method: "PUT" });
-      const data = await res.json();
-      if (res.ok) {
-        showAlert("Payment marked as Paid!");
-        loadDashboard();
-      } else {
-        showAlert(data.detail || "Failed to update payment", "danger");
-      }
-    }
-
-    window.addEventListener("DOMContentLoaded", () => {
-      if (getToken()) {
-        document.getElementById("loginOverlay").classList.add("d-none");
-        updateUserBadge();
-        loadDashboard();
-      }
-    });
-  </script>
-</body>
-</html>
+      setButtonLoading(btn, true, "Login");
+      try {
+        const res = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errBox.textContent = data.detail || "Login failed";
+          errBox.classList.remove("d-none");
+          return;
+        }
+        localStorage.setItem("hms_token",
