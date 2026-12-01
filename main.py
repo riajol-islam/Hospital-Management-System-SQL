@@ -1,285 +1,355 @@
 import os
-from pathlib import Path
-from typing import Optional
-from fastapi import FastAPI, HTTPException
+import re
+from datetime import date, datetime, timedelta, timezone
+from typing import Literal, Optional
+
+import jwt
+import pymysql
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
-import pymysql
-from pymysql.cursors import DictCursor
+from passlib.context import CryptContext
+from pydantic import BaseModel, Field, field_validator
 
-app = FastAPI(title="Hospital Management System API", version="1.0.0")
+load_dotenv()
 
+app = FastAPI(title="Hospital Management System (Production)")
+
+# CORS Configuration
+ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "*").split(",")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+# Security Config
+SECRET_KEY = os.getenv("JWT_SECRET_KEY", "change-this-to-a-long-random-secret-key-in-render")
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_HOURS = 12
 
-def get_connection():
-    db_host = os.getenv("DB_HOST", "localhost")
-    db_port = int(os.getenv("DB_PORT", "3306"))
-    db_user = os.getenv("DB_USER", "root")
-    db_password = os.getenv("DB_PASSWORD", "")
-    db_name = os.getenv("DB_NAME", "hospital_db")
-    use_ssl = os.getenv("DB_SSL", "true").lower() in ("1", "true", "yes")
-
-    conn_kwargs = {
-        "host": db_host,
-        "port": db_port,
-        "user": db_user,
-        "password": db_password,
-        "database": db_name,
-        "cursorclass": DictCursor,
-        "autocommit": True,
-    }
-    if use_ssl:
-        conn_kwargs["ssl"] = {"ssl": {}}
-
-    return pymysql.connect(**conn_kwargs)
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+security = HTTPBearer()
 
 
-# Pydantic Models
-class DoctorCreate(BaseModel):
-    doctor_name: str
-    specialization: str
-    phone: Optional[str] = None
-    consultation_fee: float = 500.00
-    available_days: str = "Sat-Thu"
+# Database Connection
+def get_db():
+    ssl_enabled = os.getenv("DB_SSL", "true").lower() == "true"
+    ssl_config = {"ssl": {}} if ssl_enabled else None
+    return pymysql.connect(
+        host=os.getenv("DB_HOST"),
+        port=int(os.getenv("DB_PORT", 4000)),
+        user=os.getenv("DB_USER"),
+        password=os.getenv("DB_PASSWORD"),
+        database=os.getenv("DB_NAME", "hospital_db"),
+        cursorclass=pymysql.cursors.DictCursor,
+        ssl=ssl_config,
+        autocommit=False,
+    )
+
+
+# ----------------- Pydantic Schemas (Input Validation) -----------------
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=3, max_length=50)
+    password: str = Field(..., min_length=6, max_length=100)
+
+
+class UserCreate(BaseModel):
+    username: str = Field(..., min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_.-]+$")
+    full_name: str = Field(..., min_length=2, max_length=100)
+    password: str = Field(..., min_length=8, max_length=100)
+    role: Literal["admin", "receptionist", "billing", "doctor"]
 
 
 class PatientCreate(BaseModel):
-    patient_name: str
-    age: int
-    gender: str
-    phone: Optional[str] = None
-    blood_group: Optional[str] = None
+    patient_name: str = Field(..., min_length=2, max_length=100)
+    age: int = Field(..., ge=0, le=130)
+    gender: Literal["Male", "Female", "Other"]
+    phone: str = Field(..., min_length=7, max_length=20)
+    blood_group: Literal["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"]
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, v: str) -> str:
+        if not re.match(r"^[0-9+\-\s()]{7,20}$", v.strip()):
+            raise ValueError("Invalid phone number format")
+        return v.strip()
+
+
+class DoctorCreate(BaseModel):
+    doctor_name: str = Field(..., min_length=2, max_length=100)
+    specialization: str = Field(..., min_length=2, max_length=100)
+    phone: str = Field(..., min_length=7, max_length=20)
+    consultation_fee: float = Field(..., gt=0, le=100000)
+    available_days: str = Field(default="Sat-Thu", max_length=100)
 
 
 class AppointmentCreate(BaseModel):
-    patient_id: int
-    doctor_id: int
-    appointment_date: str  # YYYY-MM-DD
-    status: str = "Scheduled"
-    total_amount: Optional[float] = None
+    patient_id: int = Field(..., gt=0)
+    doctor_id: int = Field(..., gt=0)
+    appointment_date: date
 
 
-class BillingStatusUpdate(BaseModel):
-    payment_status: str  # Paid / Unpaid
+# ----------------- Auth Helpers -----------------
+def create_access_token(data: dict) -> str:
+    to_encode = data.copy()
+    expire = datetime.now(timezone.utc) + timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS)
+    to_encode.update({"exp": expire})
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
-@app.get("/api/health")
-def health_check():
+def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)) -> dict:
+    token = credentials.credentials
     try:
-        with get_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT 1 AS ok")
-                row = cur.fetchone()
-        return {"status": "healthy", "database": "connected", "check": row["ok"]}
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"DB connection failed: {exc}")
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        username: Optional[str] = payload.get("sub")
+        role: Optional[str] = payload.get("role")
+        if not username or not role:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+        return {"username": username, "role": role}
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired, login again")
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Could not validate credentials")
 
 
+def require_roles(*allowed_roles: str):
+    def role_checker(user: dict = Depends(get_current_user)) -> dict:
+        if user["role"] not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Access denied for role '{user['role']}'",
+            )
+        return user
+    return role_checker
+
+
+def log_action(cursor, username: str, action: str):
+    cursor.execute("INSERT INTO audit_logs (username, action) VALUES (%s, %s)", (username, action))
+
+
+# ----------------- Startup: Create Default Admin -----------------
+@app.on_event("startup")
+def seed_default_admin():
+    conn = get_db()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT user_id FROM users WHERE username = %s", ("admin",))
+            if not cursor.fetchone():
+                default_pass = os.getenv("INITIAL_ADMIN_PASSWORD", "Admin@1234")
+                hashed = pwd_context.hash(default_pass)
+                cursor.execute(
+                    "INSERT INTO users (username, full_name, password_hash, role) VALUES (%s, %s, %s, %s)",
+                    ("admin", "System Administrator", hashed, "admin"),
+                )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ----------------- Auth Endpoints -----------------
+@app.post("/api/login")
+def login(payload: LoginRequest):
+    conn = get_db()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT username, full_name, password_hash, role, is_active FROM users WHERE username = %s",
+                (payload.username,),
+            )
+            user = cursor.fetchone()
+            if not user or not user["is_active"] or not pwd_context.verify(payload.password, user["password_hash"]):
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
+
+            token = create_access_token({"sub": user["username"], "role": user["role"]})
+            log_action(cursor, user["username"], "Logged in")
+        conn.commit()
+        return {
+            "access_token": token,
+            "token_type": "bearer",
+            "user": {
+                "username": user["username"],
+                "full_name": user["full_name"],
+                "role": user["role"],
+            },
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/users")
+def create_staff_user(payload: UserCreate, current_user: dict = Depends(require_roles("admin"))):
+    conn = get_db()
+    try:
+        with conn.cursor() as cursor:
+            hashed = pwd_context.hash(payload.password)
+            cursor.execute(
+                "INSERT INTO users (username, full_name, password_hash, role) VALUES (%s, %s, %s, %s)",
+                (payload.username, payload.full_name, hashed, payload.role),
+            )
+            log_action(cursor, current_user["username"], f"Created user {payload.username} ({payload.role})")
+        conn.commit()
+        return {"message": "Staff user created successfully"}
+    except pymysql.IntegrityError:
+        conn.rollback()
+        raise HTTPException(status_code=400, detail="Username already exists")
+    finally:
+        conn.close()
+
+
+# ----------------- Protected Hospital Endpoints -----------------
 @app.get("/api/dashboard")
-def get_dashboard():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) AS total FROM doctors")
-            doctors_count = cur.fetchone()["total"]
+def get_dashboard(current_user: dict = Depends(get_current_user)):
+    conn = get_db()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) AS count FROM doctors")
+            doctors_count = cursor.fetchone()["count"]
 
-            cur.execute("SELECT COUNT(*) AS total FROM patients")
-            patients_count = cur.fetchone()["total"]
+            cursor.execute("SELECT COUNT(*) AS count FROM patients")
+            patients_count = cursor.fetchone()["count"]
 
-            cur.execute("SELECT COUNT(*) AS total FROM appointments")
-            appointments_count = cur.fetchone()["total"]
+            cursor.execute("SELECT COUNT(*) AS count FROM appointments")
+            appointments_count = cursor.fetchone()["count"]
 
-            cur.execute(
-                "SELECT COALESCE(SUM(total_amount), 0) AS revenue "
-                "FROM billings WHERE payment_status = 'Paid'"
-            )
-            paid_revenue = float(cur.fetchone()["revenue"])
+            cursor.execute("SELECT COALESCE(SUM(total_amount), 0) AS revenue FROM billings WHERE payment_status = 'Paid'")
+            paid_revenue = float(cursor.fetchone()["revenue"])
 
-            cur.execute(
-                "SELECT COALESCE(SUM(total_amount), 0) AS due_amount "
-                "FROM billings WHERE payment_status = 'Unpaid'"
-            )
-            unpaid_amount = float(cur.fetchone()["due_amount"])
+            cursor.execute("SELECT * FROM doctors ORDER BY doctor_id DESC")
+            doctors = cursor.fetchall()
 
-    return {
-        "doctors": doctors_count,
-        "patients": patients_count,
-        "appointments": appointments_count,
-        "paid_revenue": paid_revenue,
-        "unpaid_amount": unpaid_amount,
-    }
+            cursor.execute("SELECT * FROM patients ORDER BY patient_id DESC")
+            patients = cursor.fetchall()
 
-
-@app.get("/api/doctors")
-def list_doctors():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT * FROM doctors ORDER BY doctor_id DESC")
-            return cur.fetchall()
-
-
-@app.post("/api/doctors", status_code=201)
-def create_doctor(payload: DoctorCreate):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO doctors (doctor_name, specialization, phone, consultation_fee, available_days)
-                VALUES (%s, %s, %s, %s, %s)
-                """,
-                (
-                    payload.doctor_name,
-                    payload.specialization,
-                    payload.phone,
-                    payload.consultation_fee,
-                    payload.available_days,
-                ),
-            )
-            new_id = cur.lastrowid
-            cur.execute("SELECT * FROM doctors WHERE doctor_id = %s", (new_id,))
-            return cur.fetchone()
-
-
-@app.get("/api/patients")
-def list_patients():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT * FROM patients ORDER BY patient_id DESC")
-            return cur.fetchall()
-
-
-@app.post("/api/patients", status_code=201)
-def create_patient(payload: PatientCreate):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO patients (patient_name, age, gender, phone, blood_group)
-                VALUES (%s, %s, %s, %s, %s)
-                """,
-                (
-                    payload.patient_name,
-                    payload.age,
-                    payload.gender,
-                    payload.phone,
-                    payload.blood_group,
-                ),
-            )
-            new_id = cur.lastrowid
-            cur.execute("SELECT * FROM patients WHERE patient_id = %s", (new_id,))
-            return cur.fetchone()
-
-
-@app.get("/api/appointments")
-def list_appointments():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT
-                    a.appointment_id,
-                    a.appointment_date,
-                    a.status,
-                    p.patient_id,
-                    p.patient_name,
-                    d.doctor_id,
-                    d.doctor_name,
-                    d.specialization,
-                    b.billing_id,
-                    b.total_amount,
-                    b.payment_status
+            cursor.execute("""
+                SELECT a.appointment_id, p.patient_name, d.doctor_name, d.specialization,
+                       a.appointment_date, a.status, b.billing_id, b.total_amount, b.payment_status
                 FROM appointments a
                 JOIN patients p ON a.patient_id = p.patient_id
                 JOIN doctors d ON a.doctor_id = d.doctor_id
                 LEFT JOIN billings b ON a.appointment_id = b.appointment_id
                 ORDER BY a.appointment_id DESC
-                """
-            )
-            return cur.fetchall()
+            """)
+            overview = cursor.fetchall()
+
+        return {
+            "stats": {
+                "doctors": doctors_count,
+                "patients": patients_count,
+                "appointments": appointments_count,
+                "paid_revenue": paid_revenue,
+            },
+            "doctors": doctors,
+            "patients": patients,
+            "overview": overview,
+        }
+    finally:
+        conn.close()
 
 
-@app.post("/api/appointments", status_code=201)
-def create_appointment(payload: AppointmentCreate):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT consultation_fee FROM doctors WHERE doctor_id = %s",
-                (payload.doctor_id,),
+@app.post("/api/patients")
+def add_patient(
+    payload: PatientCreate,
+    current_user: dict = Depends(require_roles("admin", "receptionist")),
+):
+    conn = get_db()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO patients (patient_name, age, gender, phone, blood_group) VALUES (%s, %s, %s, %s, %s)",
+                (payload.patient_name, payload.age, payload.gender, payload.phone, payload.blood_group),
             )
-            doc = cur.fetchone()
-            if not doc:
+            log_action(cursor, current_user["username"], f"Registered patient {payload.patient_name}")
+        conn.commit()
+        return {"message": "Patient registered"}
+    finally:
+        conn.close()
+
+
+@app.post("/api/doctors")
+def add_doctor(
+    payload: DoctorCreate,
+    current_user: dict = Depends(require_roles("admin")),
+):
+    conn = get_db()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO doctors (doctor_name, specialization, phone, consultation_fee, available_days) VALUES (%s, %s, %s, %s, %s)",
+                (payload.doctor_name, payload.specialization, payload.phone, payload.consultation_fee, payload.available_days),
+            )
+            log_action(cursor, current_user["username"], f"Added doctor {payload.doctor_name}")
+        conn.commit()
+        return {"message": "Doctor added"}
+    finally:
+        conn.close()
+
+
+@app.post("/api/appointments")
+def create_appointment(
+    payload: AppointmentCreate,
+    current_user: dict = Depends(require_roles("admin", "receptionist")),
+):
+    conn = get_db()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT consultation_fee FROM doctors WHERE doctor_id = %s", (payload.doctor_id,))
+            doctor = cursor.fetchone()
+            if not doctor:
                 raise HTTPException(status_code=404, detail="Doctor not found")
 
-            cur.execute(
-                "SELECT patient_id FROM patients WHERE patient_id = %s",
-                (payload.patient_id,),
-            )
-            if not cur.fetchone():
+            cursor.execute("SELECT patient_id FROM patients WHERE patient_id = %s", (payload.patient_id,))
+            if not cursor.fetchone():
                 raise HTTPException(status_code=404, detail="Patient not found")
 
-            cur.execute(
-                """
-                INSERT INTO appointments (patient_id, doctor_id, appointment_date, status)
-                VALUES (%s, %s, %s, %s)
-                """,
-                (
-                    payload.patient_id,
-                    payload.doctor_id,
-                    payload.appointment_date,
-                    payload.status,
-                ),
+            cursor.execute(
+                "INSERT INTO appointments (patient_id, doctor_id, appointment_date, status) VALUES (%s, %s, %s, 'Scheduled')",
+                (payload.patient_id, payload.doctor_id, payload.appointment_date),
             )
-            appt_id = cur.lastrowid
+            appointment_id = cursor.lastrowid
 
-            fee = (
-                payload.total_amount
-                if payload.total_amount is not None
-                else float(doc["consultation_fee"])
+            cursor.execute(
+                "INSERT INTO billings (appointment_id, total_amount, payment_status) VALUES (%s, %s, 'Unpaid')",
+                (appointment_id, doctor["consultation_fee"]),
             )
-            cur.execute(
-                """
-                INSERT INTO billings (appointment_id, total_amount, payment_status)
-                VALUES (%s, %s, 'Unpaid')
-                """,
-                (appt_id, fee),
-            )
+            log_action(cursor, current_user["username"], f"Created appointment #{appointment_id}")
+        conn.commit()
+        return {"message": "Appointment and bill created"}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
-            return {"appointment_id": appt_id, "message": "Appointment and billing created"}
 
-
-@app.patch("/api/billings/{billing_id}")
-def update_billing_status(billing_id: int, payload: BillingStatusUpdate):
-    if payload.payment_status not in ("Paid", "Unpaid"):
-        raise HTTPException(status_code=400, detail="Invalid payment status")
-
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "UPDATE billings SET payment_status = %s WHERE billing_id = %s",
-                (payload.payment_status, billing_id),
-            )
-            if cur.rowcount == 0:
+@app.put("/api/billings/{billing_id}/pay")
+def mark_bill_paid(
+    billing_id: int,
+    current_user: dict = Depends(require_roles("admin", "billing")),
+):
+    conn = get_db()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("UPDATE billings SET payment_status = 'Paid' WHERE billing_id = %s", (billing_id,))
+            if cursor.rowcount == 0:
                 raise HTTPException(status_code=404, detail="Billing record not found")
-            cur.execute("SELECT * FROM billings WHERE billing_id = %s", (billing_id,))
-            return cur.fetchone()
+            log_action(cursor, current_user["username"], f"Marked billing #{billing_id} as Paid")
+        conn.commit()
+        return {"message": "Payment marked as Paid"}
+    finally:
+        conn.close()
 
 
-static_dir = Path(__file__).parent / "static"
-if static_dir.exists():
-    app.mount("/static", StaticFiles(directory=static_dir), name="static")
+# Serve Frontend
+if os.path.exists("static"):
+    app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
 @app.get("/")
-def serve_frontend():
-    index_file = static_dir / "index.html"
-    if index_file.exists():
-        return FileResponse(index_file)
-    return {"message": "Hospital Management System API is running. Visit /docs"}
+def serve_index():
+    return FileResponse("static/index.html")
