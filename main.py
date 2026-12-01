@@ -133,16 +133,21 @@ def log_action(cursor, username: str, action: str):
     cursor.execute("INSERT INTO audit_logs (username, action) VALUES (%s, %s)", (username, action))
 
 
-# ----------------- Startup: Create Default Admin -----------------
+# ----------------- Startup: Sync / Create Default Admin -----------------
 @app.on_event("startup")
 def seed_default_admin():
     conn = get_db()
     try:
         with conn.cursor() as cursor:
+            default_pass = os.getenv("INITIAL_ADMIN_PASSWORD", "Admin@1234")
+            hashed = pwd_context.hash(default_pass)
             cursor.execute("SELECT user_id FROM users WHERE username = %s", ("admin",))
-            if not cursor.fetchone():
-                default_pass = os.getenv("INITIAL_ADMIN_PASSWORD", "Admin@1234")
-                hashed = pwd_context.hash(default_pass)
+            if cursor.fetchone():
+                cursor.execute(
+                    "UPDATE users SET password_hash = %s, is_active = 1 WHERE username = %s",
+                    (hashed, "admin"),
+                )
+            else:
                 cursor.execute(
                     "INSERT INTO users (username, full_name, password_hash, role) VALUES (%s, %s, %s, %s)",
                     ("admin", "System Administrator", hashed, "admin"),
