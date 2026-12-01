@@ -1,27 +1,45 @@
-# 🏥 Hospital Management System (SQL)
+# 🏥 Hospital Management System
 
-A comprehensive SQL-based database management system designed to streamline hospital operations, including doctor scheduling, patient records, appointments, and financial billing. This project features a robust relational schema with 50+ patient records and 15+ specialized doctors.
+[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Bootstrap 5](https://img.shields.io/badge/Frontend-Bootstrap%205-7952B3?style=flat-square&logo=bootstrap&logoColor=white)](https://getbootstrap.com/)
+[![TiDB Cloud](https://img.shields.io/badge/Database-TiDB%20Cloud%20%28MySQL%29-E11D48?style=flat-square&logo=mysql&logoColor=white)](https://tidbcloud.com/)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 
-## 🌟 Key Features
-- **Doctor Management:** Profiles for 15+ specialized doctors across various departments (Cardiology, Neurology, Surgery, etc.).
-- **Patient Records:** Securely managing personal details for 50+ patients.
-- **Appointment Tracking:** Efficiently linking patients with doctors using relational mapping.
-- **Billing Module:** Automated billing generation with payment status tracking (Paid/Unpaid).
+A full-stack **Hospital Management System** built with **FastAPI**, **Bootstrap 5**, and **TiDB Cloud (MySQL-compatible)**, designed with JWT authentication, `bcrypt` password hashing, Role-Based Access Control (RBAC), Pydantic input validation, and activity auditing via `audit_logs`.
 
-## 🛠️ Database Concepts Used
-- **Relational Integrity:** Implemented `FOREIGN KEY` with `ON DELETE CASCADE` and `DEFAULT` constraints.
-- **Advanced Queries:** Utilized `JOINs` to generate comprehensive reports across multiple tables.
-- **Data Aggregation:** Used `SUM`, `COUNT`, and `AVG` functions for financial reporting and statistics.
-- **Normalization:** Followed standard database normalization rules for efficient data storage.
+---
 
-## 📂 Database Schema
-The system consists of 4 core tables:
-1. `doctors` - Specialized medical professionals.
-2. `patients` - Patient demography and records.
-3. `appointments` - Scheduling link between patients and doctors.
-4. `billings` - Transactional data for medical services.
+## ✨ Key Features
 
-## 🚀 How to Use
-1. Clone this repository or download the `.sql` file.
-2. Open **MySQL Workbench** or any SQL editor.
-3. Import and execute the script to set up the database and populate it with sample data.
+- **JWT Authentication & Password Hashing:** Secure login flow with JSON Web Tokens and `bcrypt`-hashed credentials.
+- **Role-Based Access Control (RBAC):** Granular access control across `admin`, `receptionist`, `billing`, and `doctor` roles.
+- **Input Validation & Audit Trail:** Request schema validation with Pydantic alongside system activity tracking in the `audit_logs` table.
+- **Interactive Frontend:** Clean UI in `static/index.html` using Bootstrap 5, login overlay, and an `authFetch` wrapper that automatically attaches Bearer tokens.
+- **Automated Backup Workflow Included:** Includes `.github/workflows/db-backup.yml` configured for scheduled `mysqldump` backups (optional/configurable depending on deployment environment).
+
+---
+
+## 🛠️ Tech Stack
+
+| Layer | Technology | Purpose |
+| :--- | :--- | :--- |
+| **Backend API** | FastAPI + Uvicorn | RESTful endpoints, auth middleware, RBAC & Pydantic validation |
+| **Frontend UI** | HTML5, CSS3, Bootstrap 5, Vanilla JS | Responsive dashboard, login overlay, and `authFetch` helper |
+| **Database** | TiDB Cloud (MySQL) | Relational storage for core hospital tables, `users`, and `audit_logs` |
+| **Automation** | GitHub Actions | Scheduled database backup workflow (`db-backup.yml`) |
+
+---
+
+## 📁 Project Structure
+
+```text
+Hospital-Management-System-SQL/
+├── .github/
+│   └── workflows/
+│       └── db-backup.yml          # Automated database backup workflow
+├── static/
+│   └── index.html                 # Frontend UI with login modal & authFetch
+├── Hospital_Management_System.sql # Base SQL schema & tables
+├── main.py                        # FastAPI app, JWT/RBAC logic & routes
+├── requirements.txt               # Python dependencies
+└── README.md                      # Project documentation
