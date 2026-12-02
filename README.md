@@ -7,6 +7,9 @@
 
 A full-stack **Hospital Management System** built with **FastAPI**, **Bootstrap 5**, and **TiDB Cloud (MySQL-compatible)**, designed with JWT authentication, `bcrypt` password hashing, Role-Based Access Control (RBAC), Pydantic input validation, and activity auditing via `audit_logs`.
 
+## 🌐 Live Demo
+- **Deployed App:** [https://hospital-management-system-sql-1.onrender.com](https://hospital-management-system-sql-1.onrender.com)
+
 ---
 
 ## ✨ Key Features
