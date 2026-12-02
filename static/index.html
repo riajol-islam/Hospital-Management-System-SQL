@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -99,7 +99,11 @@
             <div class="card-body">
               <form id="appointment-form" class="row g-2 mb-3">
                 <div class="col-md-4"><input type="number" id="a_patient_id" class="form-control" placeholder="Patient ID" required /></div>
-                <div class="col-md-4"><input type="number" id="a_doctor_id" class="form-control" placeholder="Doctor ID" required /></div>
+                <div class="col-md-4">
+                  <select id="a_doctor_id" class="form-select" required>
+                    <option value="">No doctors available</option>
+                  </select>
+                </div>
                 <div class="col-md-4"><input type="date" id="a_date" class="form-control" required /></div>
                 <div class="col-12"><button class="btn btn-primary w-100" type="submit">Book Appointment</button></div>
               </form>
@@ -137,7 +141,35 @@
       };
     }
 
-    async function loadAll() {
+    function populateDoctorDropdown(doctors, preferredDoctorId = null) {
+      const select = document.getElementById("a_doctor_id");
+      select.innerHTML = "";
+
+      if (!doctors || doctors.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "No doctors available";
+        select.appendChild(opt);
+        select.disabled = true;
+        return;
+      }
+
+      select.disabled = false;
+      doctors.forEach((d) => {
+        const opt = document.createElement("option");
+        opt.value = String(d.doctor_id);
+        opt.textContent = `#${d.doctor_id} - ${d.doctor_name} (${d.specialization})`;
+        select.appendChild(opt);
+      });
+
+      if (preferredDoctorId && doctors.some((d) => String(d.doctor_id) === String(preferredDoctorId))) {
+        select.value = String(preferredDoctorId);
+      } else {
+        select.selectedIndex = 0; // প্রথম ডাক্তার ডিফল্টভাবে সিলেক্ট থাকবে
+      }
+    }
+
+    async function loadAll(preferredDoctorId = null) {
       const meRes = await fetch(`${API}/api/me`, { headers: authHeaders() });
       if (!meRes.ok) {
         logout();
@@ -166,6 +198,7 @@
       document.getElementById("doctor-list").innerHTML = doctors.map(d =>
         `<li class="list-group-item">#${d.doctor_id} - <b>${d.doctor_name}</b> (${d.specialization}) - Fee: ${d.consultation_fee}</li>`
       ).join("") || `<li class="list-group-item text-muted">No doctors yet</li>`;
+      populateDoctorDropdown(doctors, preferredDoctorId);
 
       const appointments = await aRes.json();
       document.getElementById("appointment-list").innerHTML = appointments.map(a =>
@@ -219,9 +252,10 @@
       });
       const data = await res.json();
       if (!res.ok) return showAlert(data.detail || "Error adding patient", "danger");
+      const currentSelectedDoctor = document.getElementById("a_doctor_id").value;
       e.target.reset();
       showAlert("Patient added!", "success");
-      loadAll();
+      loadAll(currentSelectedDoctor);
     });
 
     document.getElementById("doctor-form").addEventListener("submit", async (e) => {
@@ -245,12 +279,16 @@
 
     document.getElementById("appointment-form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const doctorIdVal = document.getElementById("a_doctor_id").value;
+      if (!doctorIdVal) {
+        return showAlert("Please add a doctor first before booking an appointment", "warning");
+      }
       const res = await fetch(`${API}/api/appointments`, {
         method: "POST",
         headers: authHeaders(),
         body: JSON.stringify({
           patient_id: Number(document.getElementById("a_patient_id").value),
-          doctor_id: Number(document.getElementById("a_doctor_id").value),
+          doctor_id: Number(doctorIdVal),
           appointment_date: document.getElementById("a_date").value
         })
       });
@@ -262,6 +300,7 @@
     });
 
     async function markPaid(billingId) {
+      const currentSelectedDoctor = document.getElementById("a_doctor_id").value;
       const res = await fetch(`${API}/api/billings/${billingId}`, {
         method: "PATCH",
         headers: authHeaders(),
@@ -270,7 +309,7 @@
       const data = await res.json();
       if (!res.ok) return showAlert(data.detail || "Error updating bill", "danger");
       showAlert(`Bill #${billingId} marked as Paid`, "success");
-      loadAll();
+      loadAll(currentSelectedDoctor);
     }
 
     function logout() {
