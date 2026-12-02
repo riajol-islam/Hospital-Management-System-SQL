@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -19,12 +19,15 @@
 
     body {
       min-height: 100vh;
-      background: #f5f8f6;
+      background:
+        radial-gradient(circle at 6% 28%, rgba(22, 154, 75, 0.05), transparent 34%),
+        radial-gradient(circle at 94% 62%, rgba(14, 165, 233, 0.05), transparent 36%),
+        #f4f7f5;
       color: var(--text-main);
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
 
-    /* Top Navbar (Popular-inspired clean white bar) */
+    /* Top Navbar */
     .top-nav {
       background: #ffffff;
       border-bottom: 1px solid var(--border-soft);
@@ -59,11 +62,10 @@
           transparent 24px
         );
       border-bottom: 1px solid var(--border-soft);
-      padding: 2.3rem 0 5rem 0;
+      padding: 2.3rem 0 5.2rem 0;
       overflow: hidden;
     }
 
-    /* Subtle Laboratory Motif SVG on Right Side */
     .hero-banner::after {
       content: "";
       position: absolute;
@@ -88,6 +90,15 @@
     .hero-sub {
       color: var(--text-muted);
       font-size: 0.95rem;
+    }
+
+    .hero-highlight-card {
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(22, 154, 75, 0.22);
+      border-radius: 12px;
+      padding: 0.9rem 1.1rem;
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.05);
     }
 
     /* Floating Appointment Console */
@@ -182,6 +193,15 @@
       font-size: 1.1rem;
     }
 
+    /* Billing Overview Strip */
+    .billing-strip {
+      background: #ffffff;
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 0.8rem 1.15rem;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
+    }
+
     /* Section Cards */
     .panel-card {
       background: var(--surface);
@@ -262,7 +282,14 @@
 
     .list-group-item {
       border-color: #eef3f0;
-      padding: 0.62rem 0.85rem;
+      padding: 0.65rem 0.85rem;
+    }
+
+    .app-footer {
+      border-top: 1px solid var(--border-soft);
+      background: #ffffff;
+      color: var(--text-muted);
+      font-size: 0.84rem;
     }
   </style>
 </head>
@@ -282,7 +309,7 @@
   <!-- Soft Hero Header -->
   <section class="hero-banner">
     <div class="container">
-      <div class="row align-items-center position-relative">
+      <div class="row align-items-center justify-content-between g-3 position-relative">
         <div class="col-lg-8" style="z-index: 1;">
           <span class="badge bg-success-subtle text-success border border-success-subtle mb-2 px-3 py-1 rounded-pill">
             Clinical & Diagnostic Management
@@ -291,6 +318,17 @@
           <p class="hero-sub mb-0">
             Manage patients, assign specialists with instant consultation fee calculation, and track scheduled appointments & bills in real time.
           </p>
+        </div>
+        <div class="col-lg-4 d-none d-lg-block" style="z-index: 1;">
+          <div class="hero-highlight-card">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="small fw-bold text-success">Clinical Workflow Active</span>
+              <span class="badge bg-success rounded-pill">Online</span>
+            </div>
+            <div class="small text-muted">
+              Every appointment automatically generates a linked consultation invoice.
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -382,7 +420,7 @@
       </div>
 
       <!-- Summary Stat Row -->
-      <div class="row g-3 mb-4">
+      <div class="row g-3 mb-3">
         <div class="col-6 col-md-3">
           <div class="stat-card">
             <div>
@@ -418,6 +456,16 @@
             </div>
             <div class="stat-icon">B</div>
           </div>
+        </div>
+      </div>
+
+      <!-- Billing Summary Strip -->
+      <div class="billing-strip mb-4 d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+        <span class="fw-semibold text-secondary">Billing Overview:</span>
+        <div class="d-flex flex-wrap gap-3">
+          <span>Paid Bills: <strong id="summary-paid-count" class="text-success">0</strong></span>
+          <span>Unpaid Bills: <strong id="summary-unpaid-count" class="text-danger">0</strong></span>
+          <span>Total Billed Amount: <strong id="summary-total-amount" class="text-dark">0</strong></span>
         </div>
       </div>
 
@@ -481,6 +529,13 @@
       </div>
     </div>
   </div>
+
+  <footer class="app-footer py-3 mt-4">
+    <div class="container d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <span>Hospital Care System • Outpatient & Billing Desk</span>
+      <span>FastAPI + TiDB Cloud</span>
+    </div>
+  </footer>
 
   <script>
     const API = "";
@@ -578,13 +633,25 @@
       const patients = await pRes.json();
       document.getElementById("stat-patients").textContent = patients.length;
       document.getElementById("patient-list").innerHTML = patients.map(p =>
-        `<li class="list-group-item">#${p.patient_id} - <b>${p.patient_name}</b> (${p.age}y, ${p.blood_group}) - ${p.phone}</li>`
+        `<li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+          <div>
+            <span class="text-muted">#${p.patient_id}</span> <b>${p.patient_name}</b> <span class="text-muted">(${p.age}y)</span>
+            <div class="text-muted">${p.phone}</div>
+          </div>
+          <span class="badge bg-light text-dark border">${p.blood_group}</span>
+        </li>`
       ).join("") || `<li class="list-group-item text-muted">No patients yet</li>`;
 
       const doctors = await dRes.json();
       document.getElementById("stat-doctors").textContent = doctors.length;
       document.getElementById("doctor-list").innerHTML = doctors.map(d =>
-        `<li class="list-group-item">#${d.doctor_id} - <b>${d.doctor_name}</b> (${d.specialization}) - Fee: ${d.consultation_fee}</li>`
+        `<li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+          <div>
+            <span class="text-muted">#${d.doctor_id}</span> <b>${d.doctor_name}</b>
+            <div class="text-muted">${d.specialization}</div>
+          </div>
+          <span class="badge bg-success-subtle text-success border border-success-subtle">Fee: ${d.consultation_fee}</span>
+        </li>`
       ).join("") || `<li class="list-group-item text-muted">No doctors yet</li>`;
       populateDoctorDropdown(doctors, preferredDoctorId);
 
@@ -602,6 +669,13 @@
 
       const billings = await bRes.json();
       document.getElementById("stat-billings").textContent = billings.length;
+      const paidCount = billings.filter(b => b.payment_status === "Paid").length;
+      const unpaidCount = billings.filter(b => b.payment_status !== "Paid").length;
+      const totalAmount = billings.reduce((sum, b) => sum + Number(b.total_amount || 0), 0);
+      document.getElementById("summary-paid-count").textContent = paidCount;
+      document.getElementById("summary-unpaid-count").textContent = unpaidCount;
+      document.getElementById("summary-total-amount").textContent = totalAmount;
+
       document.getElementById("billing-list").innerHTML = billings.map(b =>
         `<li class="list-group-item d-flex justify-content-between align-items-center">
           <span>Bill #${b.billing_id} (${b.patient_name}) - <b>${b.total_amount}</b> [${b.payment_status}]</span>
