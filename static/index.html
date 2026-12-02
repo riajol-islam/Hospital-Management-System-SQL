@@ -95,17 +95,28 @@
         <!-- Appointments -->
         <div class="col-md-6">
           <div class="card shadow-sm">
-            <div class="card-header fw-bold">Appointments (Auto-creates Bill)</div>
+            <div class="card-header d-flex justify-content-between align-items-center fw-bold">
+              <span>Appointments (Auto-creates Bill)</span>
+              <span id="fee-preview" class="badge bg-info text-dark">Fee: -</span>
+            </div>
             <div class="card-body">
               <form id="appointment-form" class="row g-2 mb-3">
-                <div class="col-md-4"><input type="number" id="a_patient_id" class="form-control" placeholder="Patient ID" required /></div>
+                <div class="col-md-4">
+                  <select id="a_patient_id" class="form-select" required>
+                    <option value="">No patients available</option>
+                  </select>
+                </div>
                 <div class="col-md-4">
                   <select id="a_doctor_id" class="form-select" required>
                     <option value="">No doctors available</option>
                   </select>
                 </div>
-                <div class="col-md-4"><input type="date" id="a_date" class="form-control" required /></div>
-                <div class="col-12"><button class="btn btn-primary w-100" type="submit">Book Appointment</button></div>
+                <div class="col-md-4">
+                  <input type="date" id="a_date" class="form-control" required />
+                </div>
+                <div class="col-12">
+                  <button id="book-appt-btn" class="btn btn-primary w-100" type="submit">Book Appointment</button>
+                </div>
               </form>
               <ul id="appointment-list" class="list-group small"></ul>
             </div>
@@ -128,6 +139,20 @@
   <script>
     const API = "";
     let token = localStorage.getItem("hms_token") || "";
+    let cachedDoctors = [];
+
+    function getTodayDateString() {
+      const now = new Date();
+      const offsetMs = now.getTimezoneOffset() * 60000;
+      return new Date(now.getTime() - offsetMs).toISOString().split("T")[0];
+    }
+
+    function setDefaultDateIfEmpty() {
+      const dateInput = document.getElementById("a_date");
+      if (!dateInput.value) {
+        dateInput.value = getTodayDateString();
+      }
+    }
 
     function showAlert(msg, type = "info") {
       document.getElementById("alert-box").innerHTML =
@@ -141,35 +166,75 @@
       };
     }
 
-    function populateDoctorDropdown(doctors, preferredDoctorId = null) {
+    function updateFeePreview() {
       const select = document.getElementById("a_doctor_id");
+      const badge = document.getElementById("fee-preview");
+      const doc = cachedDoctors.find((d) => String(d.doctor_id) === String(select.value));
+      badge.textContent = doc ? `Fee: ${doc.consultation_fee}` : "Fee: -";
+    }
+
+    function populatePatientDropdown(patients, preferredPatientId = null) {
+      const select = document.getElementById("a_patient_id");
       select.innerHTML = "";
 
-      if (!doctors || doctors.length === 0) {
+      if (!patients || patients.length === 0) {
         const opt = document.createElement("option");
         opt.value = "";
-        opt.textContent = "No doctors available";
+        opt.textContent = "No patients available";
         select.appendChild(opt);
         select.disabled = true;
         return;
       }
 
       select.disabled = false;
-      doctors.forEach((d) => {
+      patients.forEach((p) => {
+        const opt = document.createElement("option");
+        opt.value = String(p.patient_id);
+        opt.textContent = `#${p.patient_id} - ${p.patient_name}`;
+        select.appendChild(opt);
+      });
+
+      if (preferredPatientId && patients.some((p) => String(p.patient_id) === String(preferredPatientId))) {
+        select.value = String(preferredPatientId);
+      } else {
+        select.selectedIndex = 0;
+      }
+    }
+
+    function populateDoctorDropdown(doctors, preferredDoctorId = null) {
+      cachedDoctors = doctors || [];
+      const select = document.getElementById("a_doctor_id");
+      select.innerHTML = "";
+
+      if (cachedDoctors.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "No doctors available";
+        select.appendChild(opt);
+        select.disabled = true;
+        updateFeePreview();
+        return;
+      }
+
+      select.disabled = false;
+      cachedDoctors.forEach((d) => {
         const opt = document.createElement("option");
         opt.value = String(d.doctor_id);
         opt.textContent = `#${d.doctor_id} - ${d.doctor_name} (${d.specialization})`;
         select.appendChild(opt);
       });
 
-      if (preferredDoctorId && doctors.some((d) => String(d.doctor_id) === String(preferredDoctorId))) {
+      if (preferredDoctorId && cachedDoctors.some((d) => String(d.doctor_id) === String(preferredDoctorId))) {
         select.value = String(preferredDoctorId);
       } else {
-        select.selectedIndex = 0; // প্রথম ডাক্তার ডিফল্টভাবে সিলেক্ট থাকবে
+        select.selectedIndex = 0;
       }
+      updateFeePreview();
     }
 
-    async function loadAll(preferredDoctorId = null) {
+    document.getElementById("a_doctor_id").addEventListener("change", updateFeePreview);
+
+    async function loadAll(preferredPatientId = null, preferredDoctorId = null) {
       const meRes = await fetch(`${API}/api/me`, { headers: authHeaders() });
       if (!meRes.ok) {
         logout();
@@ -182,6 +247,8 @@
       document.getElementById("current-user-label").textContent =
         `${meData.user.full_name} (${meData.user.role})`;
 
+      setDefaultDateIfEmpty();
+
       const [pRes, dRes, aRes, bRes] = await Promise.all([
         fetch(`${API}/api/patients`, { headers: authHeaders() }),
         fetch(`${API}/api/doctors`, { headers: authHeaders() }),
@@ -193,6 +260,7 @@
       document.getElementById("patient-list").innerHTML = patients.map(p =>
         `<li class="list-group-item">#${p.patient_id} - <b>${p.patient_name}</b> (${p.age}y, ${p.blood_group}) - ${p.phone}</li>`
       ).join("") || `<li class="list-group-item text-muted">No patients yet</li>`;
+      populatePatientDropdown(patients, preferredPatientId);
 
       const doctors = await dRes.json();
       document.getElementById("doctor-list").innerHTML = doctors.map(d =>
@@ -255,7 +323,7 @@
       const currentSelectedDoctor = document.getElementById("a_doctor_id").value;
       e.target.reset();
       showAlert("Patient added!", "success");
-      loadAll(currentSelectedDoctor);
+      loadAll(data.patient_id, currentSelectedDoctor);
     });
 
     document.getElementById("doctor-form").addEventListener("submit", async (e) => {
@@ -272,34 +340,54 @@
       });
       const data = await res.json();
       if (!res.ok) return showAlert(data.detail || "Error adding doctor", "danger");
+      const currentSelectedPatient = document.getElementById("a_patient_id").value;
       e.target.reset();
       showAlert("Doctor added!", "success");
-      loadAll();
+      loadAll(currentSelectedPatient, data.doctor_id);
     });
 
     document.getElementById("appointment-form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const patientIdVal = document.getElementById("a_patient_id").value;
       const doctorIdVal = document.getElementById("a_doctor_id").value;
+      const dateVal = document.getElementById("a_date").value;
+
+      if (!patientIdVal) {
+        return showAlert("Please add a patient first before booking an appointment", "warning");
+      }
       if (!doctorIdVal) {
         return showAlert("Please add a doctor first before booking an appointment", "warning");
       }
-      const res = await fetch(`${API}/api/appointments`, {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({
-          patient_id: Number(document.getElementById("a_patient_id").value),
-          doctor_id: Number(doctorIdVal),
-          appointment_date: document.getElementById("a_date").value
-        })
-      });
-      const data = await res.json();
-      if (!res.ok) return showAlert(data.detail || "Error booking appointment", "danger");
-      e.target.reset();
-      showAlert(`Appointment #${data.appointment_id} & Bill #${data.billing_id} created!`, "success");
-      loadAll();
+
+      const btn = document.getElementById("book-appt-btn");
+      btn.disabled = true;
+      btn.textContent = "Booking...";
+
+      try {
+        const res = await fetch(`${API}/api/appointments`, {
+          method: "POST",
+          headers: authHeaders(),
+          body: JSON.stringify({
+            patient_id: Number(patientIdVal),
+            doctor_id: Number(doctorIdVal),
+            appointment_date: dateVal
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) return showAlert(data.detail || "Error booking appointment", "danger");
+
+        e.target.reset();
+        setDefaultDateIfEmpty();
+        showAlert(`Appointment #${data.appointment_id} & Bill #${data.billing_id} (Fee: ${data.total_amount}) created!`, "success");
+        await loadAll();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Book Appointment";
+      }
     });
 
     async function markPaid(billingId) {
+      const currentSelectedPatient = document.getElementById("a_patient_id").value;
       const currentSelectedDoctor = document.getElementById("a_doctor_id").value;
       const res = await fetch(`${API}/api/billings/${billingId}`, {
         method: "PATCH",
@@ -309,7 +397,7 @@
       const data = await res.json();
       if (!res.ok) return showAlert(data.detail || "Error updating bill", "danger");
       showAlert(`Bill #${billingId} marked as Paid`, "success");
-      loadAll(currentSelectedDoctor);
+      loadAll(currentSelectedPatient, currentSelectedDoctor);
     }
 
     function logout() {
