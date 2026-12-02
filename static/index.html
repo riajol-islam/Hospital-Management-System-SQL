@@ -5,12 +5,126 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hospital Management System</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-top: #eef4fa;
+      --bg-bottom: #f8fafc;
+      --surface: #ffffff;
+      --border-soft: #e2e8f0;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --accent: #0284c7;
+    }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(14, 165, 233, 0.08), transparent 42%),
+        radial-gradient(circle at 88% 18%, rgba(16, 185, 129, 0.07), transparent 40%),
+        linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+      color: var(--text-main);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    .navbar-glass {
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
+    }
+
+    .card-modern {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .card-modern:hover {
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.07);
+    }
+
+    .card-modern .card-header {
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border-soft);
+      border-top-left-radius: 14px !important;
+      border-top-right-radius: 14px !important;
+      padding: 0.85rem 1.1rem;
+    }
+
+    .form-control, .form-select {
+      border-color: #cbd5e1;
+      border-radius: 8px;
+      padding: 0.5rem 0.7rem;
+    }
+
+    .form-control:focus, .form-select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 0.2rem rgba(2, 132, 199, 0.14);
+    }
+
+    .btn {
+      border-radius: 8px;
+      font-weight: 500;
+    }
+
+    .list-group-item {
+      border-color: #eef2f6;
+      padding: 0.65rem 0.85rem;
+    }
+
+    .appt-table-wrap {
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      overflow-x: auto;
+      background: #ffffff;
+    }
+
+    .appt-table {
+      margin-bottom: 0;
+      font-size: 0.875rem;
+      vertical-align: middle;
+    }
+
+    .appt-table thead th {
+      background: #f1f5f9;
+      color: #334155;
+      font-weight: 600;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      border-bottom: 1px solid #cbd5e1;
+      padding: 0.65rem 0.75rem;
+      white-space: nowrap;
+    }
+
+    .appt-table tbody td {
+      padding: 0.65rem 0.75rem;
+      border-color: #f1f5f9;
+      white-space: nowrap;
+    }
+
+    .appt-table tbody tr:hover {
+      background-color: #f8fafc;
+    }
+
+    .status-pill {
+      display: inline-block;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+  </style>
 </head>
-<body class="bg-light">
-  <nav class="navbar navbar-dark bg-dark px-4">
-    <span class="navbar-brand mb-0 h1">Hospital Management System</span>
+<body>
+  <nav class="navbar navbar-dark navbar-glass px-4 py-3">
+    <span class="navbar-brand mb-0 h1 fw-semibold">Hospital Management System</span>
     <div id="user-info" class="text-white d-none">
-      <span id="current-user-label" class="me-3"></span>
+      <span id="current-user-label" class="me-3 small"></span>
       <button class="btn btn-sm btn-outline-light" onclick="logout()">Logout</button>
     </div>
   </nav>
@@ -19,11 +133,11 @@
     <div id="alert-box"></div>
 
     <!-- Login Card -->
-    <div id="login-section" class="row justify-content-center">
+    <div id="login-section" class="row justify-content-center my-4">
       <div class="col-md-4">
-        <div class="card shadow-sm">
-          <div class="card-body">
-            <h4 class="card-title mb-3">Staff Login</h4>
+        <div class="card card-modern">
+          <div class="card-body p-4">
+            <h4 class="card-title mb-3 fw-bold">Staff Login</h4>
             <form id="login-form">
               <div class="mb-3">
                 <label class="form-label">Username</label>
@@ -33,7 +147,7 @@
                 <label class="form-label">Password</label>
                 <input type="password" id="password" class="form-control" placeholder="Admin@1234" required />
               </div>
-              <button type="submit" class="btn btn-primary w-100">Login</button>
+              <button type="submit" class="btn btn-primary w-100 py-2">Login</button>
             </form>
             <div class="mt-3 small text-muted">
               Default users: <code>admin</code> / <code>Admin@1234</code>, <code>reception</code> / <code>Recep@1234</code>, <code>billing</code> / <code>Bill@1234</code>, <code>doctor</code> / <code>Doc@1234</code>
@@ -48,7 +162,7 @@
       <div class="row g-4">
         <!-- Patients -->
         <div class="col-md-6">
-          <div class="card shadow-sm">
+          <div class="card card-modern h-100">
             <div class="card-header fw-bold">Patients</div>
             <div class="card-body">
               <form id="patient-form" class="row g-2 mb-3">
@@ -77,7 +191,7 @@
 
         <!-- Doctors -->
         <div class="col-md-6">
-          <div class="card shadow-sm">
+          <div class="card card-modern h-100">
             <div class="card-header fw-bold">Doctors</div>
             <div class="card-body">
               <form id="doctor-form" class="row g-2 mb-3">
@@ -93,20 +207,18 @@
         </div>
 
         <!-- Appointments -->
-        <div class="col-md-6">
-          <div class="card shadow-sm">
+        <div class="col-md-7">
+          <div class="card card-modern h-100">
             <div class="card-header d-flex justify-content-between align-items-center fw-bold">
               <span>Appointments (Auto-creates Bill)</span>
               <span id="fee-preview" class="badge bg-info text-dark">Fee: -</span>
             </div>
             <div class="card-body">
               <form id="appointment-form" class="row g-2 mb-3">
-                <div class="col-md-4">
-                  <select id="a_patient_id" class="form-select" required>
-                    <option value="">No patients available</option>
-                  </select>
+                <div class="col-md-3">
+                  <input type="number" id="a_patient_id" class="form-control" placeholder="Patient ID" min="1" required />
                 </div>
-                <div class="col-md-4">
+                <div class="col-md-5">
                   <select id="a_doctor_id" class="form-select" required>
                     <option value="">No doctors available</option>
                   </select>
@@ -118,14 +230,32 @@
                   <button id="book-appt-btn" class="btn btn-primary w-100" type="submit">Book Appointment</button>
                 </div>
               </form>
-              <ul id="appointment-list" class="list-group small"></ul>
+
+              <div class="appt-table-wrap">
+                <table class="table appt-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Patient</th>
+                      <th>Doctor</th>
+                      <th>Date</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="appointment-table-body">
+                    <tr>
+                      <td colspan="5" class="text-center text-muted py-3">No appointments yet</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>
 
         <!-- Billings -->
-        <div class="col-md-6">
-          <div class="card shadow-sm">
+        <div class="col-md-5">
+          <div class="card card-modern h-100">
             <div class="card-header fw-bold">Billings</div>
             <div class="card-body">
               <ul id="billing-list" class="list-group small"></ul>
@@ -173,34 +303,6 @@
       badge.textContent = doc ? `Fee: ${doc.consultation_fee}` : "Fee: -";
     }
 
-    function populatePatientDropdown(patients, preferredPatientId = null) {
-      const select = document.getElementById("a_patient_id");
-      select.innerHTML = "";
-
-      if (!patients || patients.length === 0) {
-        const opt = document.createElement("option");
-        opt.value = "";
-        opt.textContent = "No patients available";
-        select.appendChild(opt);
-        select.disabled = true;
-        return;
-      }
-
-      select.disabled = false;
-      patients.forEach((p) => {
-        const opt = document.createElement("option");
-        opt.value = String(p.patient_id);
-        opt.textContent = `#${p.patient_id} - ${p.patient_name}`;
-        select.appendChild(opt);
-      });
-
-      if (preferredPatientId && patients.some((p) => String(p.patient_id) === String(preferredPatientId))) {
-        select.value = String(preferredPatientId);
-      } else {
-        select.selectedIndex = 0;
-      }
-    }
-
     function populateDoctorDropdown(doctors, preferredDoctorId = null) {
       cachedDoctors = doctors || [];
       const select = document.getElementById("a_doctor_id");
@@ -234,7 +336,7 @@
 
     document.getElementById("a_doctor_id").addEventListener("change", updateFeePreview);
 
-    async function loadAll(preferredPatientId = null, preferredDoctorId = null) {
+    async function loadAll(preferredDoctorId = null) {
       const meRes = await fetch(`${API}/api/me`, { headers: authHeaders() });
       if (!meRes.ok) {
         logout();
@@ -260,7 +362,6 @@
       document.getElementById("patient-list").innerHTML = patients.map(p =>
         `<li class="list-group-item">#${p.patient_id} - <b>${p.patient_name}</b> (${p.age}y, ${p.blood_group}) - ${p.phone}</li>`
       ).join("") || `<li class="list-group-item text-muted">No patients yet</li>`;
-      populatePatientDropdown(patients, preferredPatientId);
 
       const doctors = await dRes.json();
       document.getElementById("doctor-list").innerHTML = doctors.map(d =>
@@ -269,9 +370,15 @@
       populateDoctorDropdown(doctors, preferredDoctorId);
 
       const appointments = await aRes.json();
-      document.getElementById("appointment-list").innerHTML = appointments.map(a =>
-        `<li class="list-group-item">#${a.appointment_id} - <b>${a.patient_name}</b> with <b>${a.doctor_name}</b> on ${a.appointment_date} [${a.status}]</li>`
-      ).join("") || `<li class="list-group-item text-muted">No appointments yet</li>`;
+      document.getElementById("appointment-table-body").innerHTML = appointments.map(a =>
+        `<tr>
+          <td class="fw-semibold text-secondary">#${a.appointment_id}</td>
+          <td class="fw-semibold">${a.patient_name}</td>
+          <td>${a.doctor_name}</td>
+          <td>${a.appointment_date}</td>
+          <td><span class="status-pill">${a.status}</span></td>
+        </tr>`
+      ).join("") || `<tr><td colspan="5" class="text-center text-muted py-3">No appointments yet</td></tr>`;
 
       const billings = await bRes.json();
       document.getElementById("billing-list").innerHTML = billings.map(b =>
@@ -322,8 +429,11 @@
       if (!res.ok) return showAlert(data.detail || "Error adding patient", "danger");
       const currentSelectedDoctor = document.getElementById("a_doctor_id").value;
       e.target.reset();
-      showAlert("Patient added!", "success");
-      loadAll(data.patient_id, currentSelectedDoctor);
+      if (data.patient_id) {
+        document.getElementById("a_patient_id").value = data.patient_id;
+      }
+      showAlert(`Patient #${data.patient_id} added!`, "success");
+      await loadAll(currentSelectedDoctor);
     });
 
     document.getElementById("doctor-form").addEventListener("submit", async (e) => {
@@ -340,10 +450,9 @@
       });
       const data = await res.json();
       if (!res.ok) return showAlert(data.detail || "Error adding doctor", "danger");
-      const currentSelectedPatient = document.getElementById("a_patient_id").value;
       e.target.reset();
       showAlert("Doctor added!", "success");
-      loadAll(currentSelectedPatient, data.doctor_id);
+      await loadAll(data.doctor_id);
     });
 
     document.getElementById("appointment-form").addEventListener("submit", async (e) => {
@@ -352,9 +461,6 @@
       const doctorIdVal = document.getElementById("a_doctor_id").value;
       const dateVal = document.getElementById("a_date").value;
 
-      if (!patientIdVal) {
-        return showAlert("Please add a patient first before booking an appointment", "warning");
-      }
       if (!doctorIdVal) {
         return showAlert("Please add a doctor first before booking an appointment", "warning");
       }
@@ -387,7 +493,6 @@
     });
 
     async function markPaid(billingId) {
-      const currentSelectedPatient = document.getElementById("a_patient_id").value;
       const currentSelectedDoctor = document.getElementById("a_doctor_id").value;
       const res = await fetch(`${API}/api/billings/${billingId}`, {
         method: "PATCH",
@@ -397,7 +502,7 @@
       const data = await res.json();
       if (!res.ok) return showAlert(data.detail || "Error updating bill", "danger");
       showAlert(`Bill #${billingId} marked as Paid`, "success");
-      loadAll(currentSelectedPatient, currentSelectedDoctor);
+      await loadAll(currentSelectedDoctor);
     }
 
     function logout() {
