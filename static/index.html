@@ -44,27 +44,26 @@
       font-size: 1rem;
     }
 
-    /* Hero Banner with Faded Clinical / Lab Backdrop */
+    /* Hero Banner with Custom Image Background (image_10.png) */
     .hero-banner {
       position: relative;
-      background:
-        linear-gradient(120deg, rgba(236, 253, 245, 0.92) 0%, rgba(240, 249, 255, 0.88) 55%, rgba(255, 255, 255, 0.94) 100%),
-        repeating-linear-gradient(
-          90deg,
-          rgba(22, 154, 75, 0.035) 0px,
-          rgba(22, 154, 75, 0.035) 2px,
-          transparent 2px,
-          transparent 48px
-        ),
-        repeating-linear-gradient(
-          0deg,
-          rgba(15, 118, 110, 0.03) 0px,
-          rgba(15, 118, 110, 0.03) 2px,
-          transparent 2px,
-          transparent 48px
-        );
+      /* তোর নিজের লিঙ্কে image_10.png রিপ্লেস করে নিস, এ ছাড়া image_11.png বা local static/lab-bg.jpg ও ব্যবহার করা যাবে */
+      background-image: 
+        linear-gradient(120deg, rgba(236, 253, 245, 0.93) 0%, rgba(240, 249, 255, 0.90) 55%, rgba(255, 255, 255, 0.96) 100%),
+        url('/static/lab-bg.jpg'); /* অথবা তোর নিজের ইমেজের ডিরেক্ট URL */
+      background-size: cover;
+      background-position: center;
       border-bottom: 1px solid var(--border-soft);
-      padding: 2rem 0 4.5rem 0;
+      padding: 3rem 0 5.5rem 0;
+    }
+
+    /* অথবা ব্যাকআপ হিসেবে image_10.png বা image_11.png যুক্ত করতে পারিস */
+    .hero-banner::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(236, 253, 245, 0.05); /* অতিরিক্ত সফ্ট গ্লেজ */
+      pointer-events: none;
     }
 
     .hero-title {
@@ -78,9 +77,11 @@
       font-size: 0.95rem;
     }
 
-    /* Floating Appointment Console (Inspired by reference hero card) */
+    /* Floating Appointment Console */
     .floating-console {
       margin-top: -3.2rem;
+      position: relative;
+      z-index: 2;
       background: var(--surface);
       border: 1px solid var(--border-soft);
       border-radius: 14px;
@@ -128,7 +129,7 @@
       color: #ffffff;
     }
 
-    /* Stat Cards (Inspired by bottom metric boxes) */
+    /* Stat Cards */
     .stat-card {
       background: var(--surface);
       border: 1px solid var(--border-soft);
@@ -268,8 +269,8 @@
   <!-- Soft Hero Header -->
   <section class="hero-banner">
     <div class="container">
-      <div class="row align-items-center">
-        <div class="col-lg-8">
+      <div class="row align-items-center position-relative">
+        <div class="col-lg-8" style="z-index: 1;">
           <span class="badge bg-success-subtle text-success border border-success-subtle mb-2 px-3 py-1 rounded-pill">
             Clinical & Diagnostic Management
           </span>
